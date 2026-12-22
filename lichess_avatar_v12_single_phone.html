@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Lichess + Avatar Stream v12</title>
+
+<style>
+:root{--bg:#090b10;--btn:#2a2a30;--act:#3b82f6;--txt:#eee;--mut:#999}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font-family:system-ui,sans-serif}
+#app{position:relative;display:flex;flex-direction:column;width:min(100vw,56.25vh);height:100dvh;margin:0 auto;overflow:hidden;background:#090b10}
+#chessPanel{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;background:#10141d;overflow:hidden}
+#chessTitle{flex:none;width:100%;text-align:center;color:#e5e7eb;font-size:clamp(12px,2.2vw,18px);font-weight:650;padding:4px 0 8px}
+#chessFrameWrap{position:relative;width:100%;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#lichessCard{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;background:#171d29;border:1px solid #30394a;border-radius:12px;color:#e5e7eb}
+#lichessCard p{margin:0;color:#aeb8c8;font-size:13px;line-height:1.45;max-width:34ch}
+#lichessCard a{display:inline-block;padding:11px 18px;border-radius:10px;background:#7fa650;color:#fff;font-weight:700;text-decoration:none}
+#lichessCard small{color:#8994a6;font-size:11px}
+#stage{position:relative;width:100%;aspect-ratio:1130/720;background:#000;overflow:hidden;flex:none;margin:0}
+#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+#stage video.on{opacity:1}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
+#placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:14px;text-align:center;padding:12px}
+#status{padding:5px 10px;font-size:11px;color:var(--mut);display:flex;justify-content:space-between;gap:8px;flex:none;background:#090b10}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;overflow-y:auto;flex:0 0 auto;max-height:25dvh;align-content:start;background:#090b10}
+button{background:var(--btn);color:var(--txt);border:0;border-radius:10px;padding:11px 5px;font-size:13px}
+button:active{transform:scale(.97)}button.active{background:var(--act)}button small{display:block;color:var(--mut);font-size:10px;margin-top:2px}button.active small{color:#dbeafe}
+.row{display:flex;flex-wrap:wrap;gap:8px;padding:0 8px 8px;flex:none;background:#090b10}
+.row button{flex:1 1 30%;padding:9px 4px;font-size:12px}
+#file{display:none}
+body.stream #status,body.stream #grid,body.stream .row{display:none}
+body.stream #app{width:min(100vw,56.25vh);height:100dvh}
+body.stream #chessPanel{flex:1 1 auto}
+body.stream #stage{flex:none}
+#streamHint{display:none;position:absolute;z-index:20;top:8px;left:50%;transform:translateX(-50%);padding:6px 10px;border-radius:8px;background:#111d;color:#fff;font-size:11px;white-space:nowrap}
+body.stream #streamHint{display:block;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="streamHint">Stream rejimi • boshqaruvni qaytarish uchun avatarni 2 marta bosing</div>
+  <section id="chessPanel">
+    <div id="chessTitle">♟ LICHESS LIVE</div>
+    <div id="chessFrameWrap">
+      <div id="lichessCard">
+        <strong>Lichess o‘yini shu yerda ko‘rinadi</strong>
+        <p>Lichess jonli o‘yin sahifasini bu HTML ichiga to‘liq joylab, ichidan o‘ynashga ruxsat bermaydi. O‘yinni Lichess ilovasi yoki brauzerida oching va PRISM’da ScreenCast orqali ekraningizni uzating.</p>
+        <a href="https://lichess.org" target="_blank" rel="noopener">Lichess'ni ochish</a>
+        <small>Bu tugma faqat Lichess'ni alohida ochadi; o‘yin tasvirini PRISM ScreenCast oladi.</small>
+      </div>
+    </div>
+  </section>
+  <div id="status"><span id="stState">Idle</span><span id="stInfo"></span></div>
+  <div id="grid"></div>
+  <div class="row">
+    <button id="loadBtn">Klip yuklash</button>
+    <button id="cleanBtn">Stream ko'rinishi</button>
+    <button id="fsBtn">To'liq ekran</button>
+    <button id="clearBtn">Tozalash</button>
+    <button id="fxBtn">Xiralik: o'rta</button>
+    <button id="waitBtn">Kutish: ha</button>
+  </div>
+  <div id="stage">
+    <video id="vA" playsinline muted preload="auto"></video>
+    <video id="vB" playsinline muted preload="auto"></video>
+    <canvas id="fx" width="192" height="122"></canvas>
+    <div id="placeholder">Klip yuklanmagan.<br>Yuqoridagi «Klip yuklash» tugmasi orqali MP4 fayllarni tanlang.</div>
+  </div>
+  <input id="file" type="file" accept="video/mp4,video/*" multiple>
+</div>
+
+<script>
+/*
+  Fayl nomlari (prefiks muhim): idle_01.mp4, thinking_01.mp4, lean_forward_01.mp4, lean_back_01.mp4,
+  happy_01.mp4, sad_01.mp4, shocked_01.mp4, brilliant_01.mp4, hand_on_face_01.mp4,
+  face_cover_01.mp4, donation_01.mp4
+  "Stream ko'rinishi": boshqaruv tugmalari yashiriladi. Avatar sahnasini ikki marta bosib boshqaruvni qaytaring.
+*/
+const STATES = [
+  {id:'idle',      label:'Idle',          prefix:'idle',         key:'0', pr:0, hold:true },
+  {id:'thinking',  label:'Thinking',      prefix:'thinking',     key:'1', pr:1, hold:true },
+  {id:'lean_fwd',  label:'Lean Forward',  prefix:'lean_forward', key:'2', pr:1, hold:false},
+  {id:'lean_back', label:'Lean Back',     prefix:'lean_back',    key:'3', pr:1, hold:false},
+  {id:'happy',     label:'Happy',         prefix:'happy',        key:'4', pr:1, hold:false},
+  {id:'sad',       label:'Sad',           prefix:'sad',          key:'5', pr:1, hold:false},
+  {id:'shocked',   label:'Shocked',       prefix:'shocked',      key:'6', pr:2, hold:false},
+  {id:'brilliant', label:'Brilliant Move',prefix:'brilliant',    key:'7', pr:2, hold:false},
+  {id:'hand_face', label:'Hand on Face',  prefix:'hand_on_face', key:'8', pr:1, hold:false},
+  {id:'face_cover',label:'Face Cover',    prefix:'face_cover',   key:'9', pr:2, hold:false},
+  {id:'donation',  label:'Donation',      prefix:'donation',     key:'d', pr:3, hold:false},
+];
+const byId = Object.fromEntries(STATES.map(s => [s.id, s]));
+const clips = Object.fromEntries(STATES.map(s => [s.id, []]));
+const lastPlayed = {};
+const sortedByPrefix = [...STATES].sort((a, b) => b.prefix.length - a.prefix.length);
+
+const vids = [document.getElementById('vA'), document.getElementById('vB')];
+let front = 0, current = byId.idle, queued = null, token = 0;
+const ph = document.getElementById('placeholder');
+const stState = document.getElementById('stState');
+const stInfo = document.getElementById('stInfo');
+
+// ---------- Saqlash (IndexedDB): klip qayta yuklash shart emas ----------
+let db = null;
+function openDB() {
+  return new Promise(res => {
+    try {
+      const r = indexedDB.open('avatarClips', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('clips', {keyPath:'name'});
+      r.onsuccess = () => { db = r.result; res(); };
+      r.onerror = () => res();
+    } catch (e) { res(); }
+  });
+}
+function dbPut(name, blob) {
+  if (!db) return;
+  try { db.transaction('clips', 'readwrite').objectStore('clips').put({name, blob}); } catch (e) {}
+}
+function dbAll() {
+  return new Promise(res => {
+    if (!db) return res([]);
+    try {
+      const q = db.transaction('clips').objectStore('clips').getAll();
+      q.onsuccess = () => res(q.result || []);
+      q.onerror = () => res([]);
+    } catch (e) { res([]); }
+  });
+}
+function dbClear() {
+  if (!db) return;
+  try { db.transaction('clips', 'readwrite').objectStore('clips').clear(); } catch (e) {}
+}
+
+// ---------- UI ----------
+const grid = document.getElementById('grid');
+const btns = {};
+STATES.forEach(s => {
+  const b = document.createElement('button');
+  b.onclick = () => trigger(s.id);
+  grid.appendChild(b);
+  btns[s.id] = b;
+});
+function refreshUI() {
+  STATES.forEach(s => {
+    btns[s.id].innerHTML = s.label + '<small>[' + s.key.toUpperCase() + '] • ' + clips[s.id].length + ' klip</small>';
+    btns[s.id].classList.toggle('active', s.id === current.id);
+  });
+  stState.textContent = current.label;
+  stInfo.textContent = queued ? 'navbatda: ' + queued.label : 'Boshqaruv faol';
+}
+
+// ---------- Klip qo'shish ----------
+function addBlob(name, blob, persist) {
+  const n = name.toLowerCase().replace(/[\s-]+/g, '_');
+  const st = sortedByPrefix.find(s => n.startsWith(s.prefix));
+  if (!st) return false;
+  if (clips[st.id].some(c => c.name === name)) return true;
+  clips[st.id].push({name, url: URL.createObjectURL(blob)});
+  if (persist) dbPut(name, blob);
+  return true;
+}
+const fileInput = document.getElementById('file');
+document.getElementById('loadBtn').onclick = () => fileInput.click();
+fileInput.onchange = () => {
+  const bad = [];
+  for (const f of fileInput.files) if (!addBlob(f.name, f, true)) bad.push(f.name);
+  if (bad.length) alert("Nomi tanilmadi:\n" + bad.join('\n'));
+  fileInput.value = '';
+  refreshUI();
+  if (current.id === 'idle' && clips.idle.length) play(byId.idle);
+};
+document.getElementById('clearBtn').onclick = () => {
+  if (!confirm("Saqlangan barcha klipler o'chirilsinmi?")) return;
+  dbClear(); location.reload();
+};
+
+// ---------- Ijro ----------
+function pickClip(id) {
+  const list = clips[id];
+  if (!list.length) return null;
+  if (list.length === 1) return list[0];
+  const pool = list.filter(c => c.name !== lastPlayed[id]);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// ---------- Signal buzilishi effekti (antenna / signal qotganday) ----------
+const fxCanvas = document.getElementById('fx'), fctx = fxCanvas.getContext('2d');
+const FX_MODES = [["o'chiq", 0], ['yengil', 0.55], ["o'rta", 1], ['kuchli', 1.4]];
+let fxMode = 2;
+try { const m = parseInt(localStorage.getItem('avatarFx')); if (m >= 0 && m < FX_MODES.length) fxMode = m; } catch (e) {}
+const fxBtn = document.getElementById('fxBtn');
+function fxLabel() { fxBtn.textContent = 'Xiralik: ' + FX_MODES[fxMode][0]; }
+fxBtn.onclick = () => {
+  fxMode = (fxMode + 1) % FX_MODES.length;
+  try { localStorage.setItem('avatarFx', fxMode); } catch (e) {}
+  fxLabel();
+};
+fxLabel();
+
+let fxLevel = 0, fxToken = 0;
+function drawFx() {
+  if (fxLevel <= 0.01) {
+    vids.forEach(v => { v.style.filter = ''; v.style.transform = ''; });
+    return;
+  }
+  const L = Math.min(1.5, fxLevel);
+  const f = 'blur(' + (L * 11).toFixed(1) + 'px) brightness(' + (1 - L * 0.12).toFixed(3) +
+            ') contrast(' + (1 - L * 0.1).toFixed(3) + ')';
+  vids.forEach(v => { v.style.filter = f; });
+}
+
+// strength: effekt kuchi; ready.v: yangi klip tayyor bo'lganda true; doSwap: klipni almashtiradi
+function runFx(strength, ready, doSwap) {
+  const my = ++fxToken, t0 = performance.now(), startLevel = fxLevel;
+  const UP = 280, DOWN = 420, MAXWAIT = 3000;
+  let swapped = false, tS = 0;
+  function loop(now) {
+    if (my !== fxToken) return;               // yangi almashtirish boshlandi
+    const t = now - t0;
+    if (!swapped) {
+      fxLevel = Math.max(startLevel * Math.max(0, 1 - t / UP), strength * Math.min(1, t / UP));
+      if ((t >= UP && ready.v) || t > MAXWAIT) { doSwap(); swapped = true; tS = now; }
+    } else {
+      const u = (now - tS) / DOWN;
+      fxLevel = strength * Math.max(0, 1 - u);
+      if (u >= 1) { fxLevel = 0; drawFx(); return; }
+    }
+    drawFx();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+let lastStateId = null;
+function play(state) {
+  const clip = pickClip(state.id);
+  if (!clip) {
+    if (state.id !== 'idle') { current = byId.idle; refreshUI(); play(byId.idle); }
+    else { current = state; refreshUI(); }
+    return;
+  }
+  const sameState = lastStateId === state.id;
+  lastStateId = state.id;
+  current = state; lastPlayed[state.id] = clip.name;
+  refreshUI();
+  ph.style.display = 'none';
+
+  const my = ++token;
+  const back = 1 - front, nv = vids[back], ov = vids[front];
+  const firstEver = !ov.classList.contains('on');
+  nv.onended = null;
+  // hold holatida bitta klip bo'lsa loop; bir nechta bo'lsa tugagach boshqa variantga o'tadi
+  nv.loop = state.hold && clips[state.id].length === 1;
+  nv.src = clip.url;
+  nv.currentTime = 0;
+
+  const ready = {v: false};
+  const swap = () => {
+    if (my !== token) return;
+    nv.play().catch(e => console.warn('play failed', e));
+    nv.classList.add('on');
+    ov.classList.remove('on');
+    front = back;
+    setTimeout(() => { if (ov !== vids[front]) ov.pause(); }, 150);
+  };
+  const onReady = () => {
+    nv.removeEventListener('canplay', onReady);
+    if (my !== token) return;
+    ready.v = true;
+    if (firstEver) swap();
+  };
+  nv.addEventListener('canplay', onReady);
+  nv.load();
+
+  const mult = FX_MODES[fxMode][1];
+  if (!firstEver) {
+    if (mult === 0) {
+      // effekt o'chiq: tayyor bo'lishi bilan almashtiramiz
+      const iv = setInterval(() => { if (my !== token) clearInterval(iv); else if (ready.v) { clearInterval(iv); swap(); } }, 20);
+    } else {
+      runFx(Math.min(1.5, (sameState ? 0.55 : 1) * mult), ready, swap);
+    }
+  }
+
+  nv.onended = () => {
+    if (my !== token) return;
+    const next = queued; queued = null;
+    if (next) { play(next); return; }                 // navbatdagi reaksiya: klip tugagach o'tadi
+    if (state.hold) { play(state); return; }          // idle/thinking: variantlar almashadi
+    play(byId.idle);
+  };
+}
+
+// ---------- Prioritet ----------
+let waitMode = true;
+try { if (localStorage.getItem('avatarWait') === '0') waitMode = false; } catch (e) {}
+const waitBtn = document.getElementById('waitBtn');
+function waitLabel() { waitBtn.textContent = 'Kutish: ' + (waitMode ? 'ha' : "yo'q"); }
+waitBtn.onclick = () => { waitMode = !waitMode; try { localStorage.setItem('avatarWait', waitMode ? '1' : '0'); } catch (e) {} waitLabel(); };
+waitLabel();
+
+function trigger(id) {
+  const s = byId[id];
+  if (id === 'idle') { queued = null; play(s); return; }
+  const playing = vids[front].classList.contains('on') && !vids[front].ended;
+  if (waitMode && playing) {
+    // joriy klip tugashini kutamiz (o'rtasida kesmaymiz); eng yuqori ustuvorlik qoladi
+    if (!queued || s.pr >= queued.pr) queued = s;
+    vids[front].loop = false;                        // bitta klipli Idle ham tugashi uchun
+    refreshUI();
+    return;
+  }
+  if (!current.hold && current.pr > s.pr && s.pr < 3) { queued = s; refreshUI(); return; }
+  queued = null;
+  play(s);
+}
+
+// ---------- Klaviatura ----------
+document.addEventListener('keydown', e => {
+  const s = STATES.find(x => x.key === e.key.toLowerCase());
+  if (s) trigger(s.id);
+});
+
+// ---------- Stream ko'rinishi va to'liq ekran ----------
+document.getElementById('fsBtn').onclick = () => {
+  const el = document.documentElement;
+  if (document.fullscreenElement) document.exitFullscreen();
+  else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+};
+
+// ---------- Bitta telefon rejimi: PeerJS/server aloqasi kerak emas ----------
+let streamMode = false;
+function setStreamMode(on){
+  streamMode = !!on;
+  document.body.classList.toggle('stream', streamMode);
+  document.getElementById('cleanBtn').textContent = streamMode ? 'Boshqaruv rejimi' : "Stream ko'rinishi";
+  try { localStorage.setItem('avatarStreamMode', streamMode ? '1' : '0'); } catch(e) {}
+}
+document.getElementById('cleanBtn').onclick = () => setStreamMode(!streamMode);
+let lastStageTap = 0;
+document.getElementById('stage').addEventListener('click', () => {
+  const now=Date.now();
+  if(now-lastStageTap<380) setStreamMode(!streamMode);
+  lastStageTap=now;
+});
+
+// ---------- Ekran o'chib qolmasin / orqa fondan qaytganda qayta ulanish ----------
+let wl = null;
+async function keepAwake() { try { if (navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  keepAwake();
+
+});
+document.addEventListener('click', keepAwake, {once: true});
+
+
+// Lichess live-play sahifasi iframe ichiga joylanmaydi; yuqoridagi tugma uni alohida ochadi.
+
+// ---------- Boshlash ----------
+(async () => {
+  await openDB();
+  for (const r of await dbAll()) addBlob(r.name, r.blob, false);
+  refreshUI();
+  if (clips.idle.length) play(byId.idle);
+  // Har safar boshqaruv rejimida ochiladi: streamga tayyor bo'lganda tugmani bosib yashiring.
+  setStreamMode(false);
+})();
+</script>
+</body>
+</html>
