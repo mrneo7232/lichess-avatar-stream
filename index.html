@@ -359,13 +359,46 @@ document.addEventListener('click', keepAwake, {once: true});
 
 // Lichess live-play sahifasi iframe ichiga joylanmaydi; yuqoridagi tugma uni alohida ochadi.
 
+// ---------- GitHub Pages orqali kliplarni yuklash ----------
+const HOSTED_CLIPS = [
+  "idle_01.mp4", "idle_02.mp4", "idle_03.mp4", "idle_04.mp4",
+  "thinking_01.mp4", "thinking_02.mp4", "thinking_03.mp4",
+  "lean_back_01.mp4", "lean_back_02.mp4",
+  "lean_forward_01.mp4", "lean_forward_02.mp4",
+  "happy_01.mp4", "happy_02.mp4", "happy_03.mp4",
+  "hand_on_face_01.mp4", "hand_on_face_02.mp4",
+  "sad_01.mp4", "sad_02.mp4",
+  "shocked_01.mp4", "shocked_02.mp4",
+  "brilliant_01.mp4",
+  "donation_01.mp4", "donation_02.mp4", "donation_03.mp4",
+  "face_cover_01.mp4", "face_cover_02.mp4", "face_cover_03.mp4"
+];
+
+async function loadHostedClips() {
+  const base = new URL("clips/", location.href);
+  let loaded = 0;
+
+  for (const name of HOSTED_CLIPS) {
+    try {
+      const response = await fetch(new URL(name, base));
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const blob = await response.blob();
+      if (addBlob(name, blob, false)) loaded++;
+    } catch (error) {
+      console.error("Klip yuklanmadi:", name, error);
+    }
+  }
+
+  console.log("GitHub kliplari yuklandi:", loaded + "/" + HOSTED_CLIPS.length);
+}
+
 // ---------- Boshlash ----------
 (async () => {
   await openDB();
+  await loadHostedClips();
   for (const r of await dbAll()) addBlob(r.name, r.blob, false);
   refreshUI();
   if (clips.idle.length) play(byId.idle);
-  // Har safar boshqaruv rejimida ochiladi: streamga tayyor bo'lganda tugmani bosib yashiring.
   setStreamMode(false);
 })();
 </script>
