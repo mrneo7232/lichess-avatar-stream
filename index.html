@@ -264,11 +264,24 @@ function play(state) {
   const ready = {v: false};
   const swap = () => {
     if (my !== token) return;
-    nv.play().catch(e => console.warn('play failed', e));
-    nv.classList.add('on');
-    ov.classList.remove('on');
-    front = back;
-    setTimeout(() => { if (ov !== vids[front]) ov.pause(); }, 150);
+
+    nv.play().then(() => {
+      if (my !== token) {
+        nv.pause();
+        return;
+      }
+
+      nv.classList.add('on');
+      ov.classList.remove('on');
+      front = back;
+
+      setTimeout(() => {
+        if (ov !== vids[front]) ov.pause();
+      }, 150);
+
+    }).catch(e => {
+      console.warn('play failed', e);
+    });
   };
   const onReady = () => {
     nv.removeEventListener('canplay', onReady);
