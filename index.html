@@ -18,8 +18,23 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);c
 #lichessCard a{display:inline-block;padding:11px 18px;border-radius:10px;background:#7fa650;color:#fff;font-weight:700;text-decoration:none}
 #lichessCard small{color:#8994a6;font-size:11px}
 #stage{position:relative;width:100%;aspect-ratio:1130/720;background:#000;overflow:hidden;flex:none;margin:0}
-#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
-#stage video.on{opacity:1}
+#stage video{
+  position:absolute;
+  width:1px;
+  height:1px;
+  left:-10px;
+  top:-10px;
+  opacity:0;
+  pointer-events:none;
+}
+#videoCanvas{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  display:block;
+  pointer-events:none;
+}
 
 #stage video {
   -webkit-appearance: none;
@@ -78,6 +93,7 @@ body.stream #streamHint{display:block;opacity:0;pointer-events:none}
   <div id="stage">
     <video id="vA" playsinline muted preload="auto"></video>
     <video id="vB" playsinline muted preload="auto"></video>
+    <canvas id="videoCanvas"></canvas>
     <canvas id="fx" width="192" height="122"></canvas>
     <div id="placeholder">Klip yuklanmagan.<br>Yuqoridagi «Klip yuklash» tugmasi orqali MP4 fayllarni tanlang.</div>
   </div>
@@ -111,6 +127,40 @@ const sortedByPrefix = [...STATES].sort((a, b) => b.prefix.length - a.prefix.len
 
 const vids = [document.getElementById('vA'), document.getElementById('vB')];
 let front = 0, current = byId.idle, queued = null, token = 0;
+
+const videoCanvas = document.getElementById('videoCanvas');
+const videoCtx = videoCanvas.getContext('2d', { alpha: false });
+videoCanvas.width = 1130;
+videoCanvas.height = 720;
+
+// Faol videoning kadrlarini ko'rinadigan Canvas'ga chizish
+function renderVideoFrame() {
+  const video = vids[front];
+
+  if (video && video.readyState >= 2 && video.videoWidth > 0) {
+    try {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const cw = videoCanvas.width;
+      const ch = videoCanvas.height;
+
+      const scale = Math.max(cw / vw, ch / vh);
+      const sw = cw / scale;
+      const sh = ch / scale;
+      const sx = (vw - sw) / 2;
+      const sy = (vh - sh) / 2;
+
+      videoCtx.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch);
+    } catch (e) {
+      console.warn('Canvas frame:', e);
+    }
+  }
+
+  requestAnimationFrame(renderVideoFrame);
+}
+
+requestAnimationFrame(renderVideoFrame);
+
 const ph = document.getElementById('placeholder');
 const stState = document.getElementById('stState');
 const stInfo = document.getElementById('stInfo');
@@ -221,13 +271,13 @@ fxLabel();
 let fxLevel = 0, fxToken = 0;
 function drawFx() {
   if (fxLevel <= 0.01) {
-    vids.forEach(v => { v.style.filter = ''; v.style.transform = ''; });
+    videoCanvas.style.filter = '';
     return;
   }
   const L = Math.min(1.5, fxLevel);
   const f = 'blur(' + (L * 11).toFixed(1) + 'px) brightness(' + (1 - L * 0.12).toFixed(3) +
             ') contrast(' + (1 - L * 0.1).toFixed(3) + ')';
-  vids.forEach(v => { v.style.filter = f; });
+  videoCanvas.style.filter = f;
 }
 
 // strength: effekt kuchi; ready.v: yangi klip tayyor bo'lganda true; doSwap: klipni almashtiradi
