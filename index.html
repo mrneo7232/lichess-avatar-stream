@@ -13,10 +13,14 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);c
 #chessPanel{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;background:#10141d;overflow:hidden}
 #chessTitle{flex:none;width:100%;text-align:center;color:#e5e7eb;font-size:clamp(12px,2.2vw,18px);font-weight:650;padding:4px 0 8px}
 #chessFrameWrap{position:relative;width:100%;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
-#lichessCard{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;background:#171d29;border:1px solid #30394a;border-radius:12px;color:#e5e7eb}
-#lichessCard p{margin:0;color:#aeb8c8;font-size:13px;line-height:1.45;max-width:34ch}
-#lichessCard a{display:inline-block;padding:11px 18px;border-radius:10px;background:#7fa650;color:#fff;font-weight:700;text-decoration:none}
-#lichessCard small{color:#8994a6;font-size:11px}
+#lichessCard{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;background:#171d29;border:1px solid #30394a;border-radius:12px;color:#e5e7eb;overflow:hidden}
+#chessBoard{width:min(100%, calc(100dvh - 220px));max-height:100%;aspect-ratio:1/1;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);overflow:hidden;border:2px solid #687386;border-radius:3px}
+.chess-square{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;font-family:"Arial Unicode MS",system-ui,sans-serif;font-size:clamp(18px,7vw,42px);line-height:1}
+.chess-light{background:#eeeed2}
+.chess-dark{background:#769656}
+.chess-white{color:#fff;text-shadow:0 1px 3px #222,1px 0 2px #222,-1px 0 2px #222}
+.chess-black{color:#171717;text-shadow:0 1px 1px #fff6}
+#chessInfo{flex:none;color:#aeb8c8;font-size:12px;text-align:center}
 #stage{position:relative;width:100%;aspect-ratio:1130/720;background:#000;overflow:hidden;flex:none;margin:0}
 #stage video{
   position:absolute;
@@ -73,10 +77,8 @@ body.stream #streamHint{display:block;opacity:0;pointer-events:none}
     <div id="chessTitle">♟ LICHESS LIVE</div>
     <div id="chessFrameWrap">
       <div id="lichessCard">
-        <strong>Lichess o‘yini shu yerda ko‘rinadi</strong>
-        <p>Lichess jonli o‘yin sahifasini bu HTML ichiga to‘liq joylab, ichidan o‘ynashga ruxsat bermaydi. O‘yinni Lichess ilovasi yoki brauzerida oching va PRISM’da ScreenCast orqali ekraningizni uzating.</p>
-        <a href="https://lichess.org" target="_blank" rel="noopener">Lichess'ni ochish</a>
-        <small>Bu tugma faqat Lichess'ni alohida ochadi; o‘yin tasvirini PRISM ScreenCast oladi.</small>
+        <div id="chessBoard"></div>
+        <div id="chessInfo">Lichess o‘yini kutilmoqda...</div>
       </div>
     </div>
   </section>
@@ -548,5 +550,92 @@ try {
   console.error("Firebase connection error:", error);
 }
                        </script>
-</body>
+
+<script>
+(() => {
+  const board = document.getElementById("chessBoard");
+  const info = document.getElementById("chessInfo");
+  if (!board || !info) return;
+
+  const pieces = {
+    r:"♜", n:"♞", b:"♝", q:"♛", k:"♚", p:"♟",
+    R:"♖", N:"♘", B:"♗", Q:"♕", K:"♔", P:"♙"
+  };
+
+  const position = [
+    "rnbqkbnr",
+    "pppppppp",
+    "........",
+    "........",
+    "........",
+    "........",
+    "PPPPPPPP",
+    "RNBQKBNR"
+  ];
+
+  board.innerHTML = "";
+
+  position.forEach((rank, row) => {
+    [...rank].forEach((piece, col) => {
+      const square = document.createElement("div");
+      square.className = "chess-square " +
+        ((row + col) % 2 === 0 ? "chess-light" : "chess-dark");
+
+      if (piece !== ".") {
+        const man = document.createElement("span");
+        man.className = piece === piece.toUpperCase()
+          ? "chess-white" : "chess-black";
+        man.textContent = pieces[piece];
+        square.appendChild(man);
+      }
+
+      board.appendChild(square);
+    });
+  });
+
+  info.textContent = "Boshlang‘ich pozitsiya • Lichess ulanishi kutilmoqda";
+})();
+</script>
+
+
+<script>
+(() => {
+  const info = document.getElementById("chessInfo");
+  const username = "swmelive";
+  let checking = false;
+
+  async function checkLichess() {
+    if (checking) return;
+    checking = true;
+
+    try {
+      const response = await fetch(
+        "https://lichess.org/api/users/status?ids=" +
+        username + "&withGameMetas=true"
+      );
+
+      if (!response.ok) throw new Error("HTTP " + response.status);
+
+      const users = await response.json();
+      const user = users[0];
+
+      if (user && user.playing && user.playing.id) {
+        info.textContent = "Jonli o‘yin topildi! ID: " + user.playing.id;
+      } else {
+        info.textContent = "Lichess ulandi • " +
+          (user && user.online ? "Online, o‘yin kutilmoqda" : "O‘yin kutilmoqda");
+      }
+    } catch (error) {
+      info.textContent = "Lichess ulanish xatosi: " + error.message;
+      console.error("Lichess API:", error);
+    } finally {
+      checking = false;
+    }
+  }
+
+  checkLichess();
+  setInterval(checkLichess, 10000);
+})();
+</script>
+\n</body>
 </html>
