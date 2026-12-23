@@ -315,6 +315,7 @@ function trigger(id) {
   queued = null;
   play(s);
 }
+  window.trigger = trigger;
 
 // ---------- Klaviatura ----------
 document.addEventListener('keydown', e => {
@@ -368,5 +369,58 @@ document.addEventListener('click', keepAwake, {once: true});
   setStreamMode(false);
 })();
 </script>
+  <script type="module">
+import { initializeApp }
+from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+
+import { getAuth, signInAnonymously }
+from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+import { getDatabase, ref, onValue }
+from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAvWyfbEAmtQZ5lMU9hBM_dw1StYi2Cyxs",
+  authDomain: "neo-avatar-stream.firebaseapp.com",
+  databaseURL: "https://neo-avatar-stream-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "neo-avatar-stream",
+  storageBucket: "neo-avatar-stream.firebasestorage.app",
+  messagingSenderId: "928307211042",
+  appId: "1:928307211042:web:ddd404df87c9070ea0537b",
+  measurementId: "G-KK1LZJNKFH"
+};
+
+const ROOM_ID = "6c3ef6ccdc2a83cf9dc9bcf19f91aacd";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+let lastNonce = null;
+
+try {
+  await signInAnonymously(auth);
+
+  const commandRef = ref(db, "rooms/" + ROOM_ID + "/command");
+
+  onValue(commandRef, (snapshot) => {
+    const command = snapshot.val();
+
+    if (!command || !command.state || !command.nonce) return;
+    if (command.nonce === lastNonce) return;
+
+    lastNonce = command.nonce;
+
+    if (typeof window.trigger === "function") {
+      window.trigger(command.state);
+    }
+  });
+
+  console.log("Firebase remote control connected");
+
+} catch (error) {
+  console.error("Firebase connection error:", error);
+}
+                       </script>
 </body>
 </html>
