@@ -559,9 +559,22 @@ try {
 <script>
 (() => {
   const frame = document.getElementById("lichessGameFrame");
+  const title = document.getElementById("chessTitle");
   const username = "swmelive";
+
   let currentGameId = null;
   let checking = false;
+
+  function setStatus(status) {
+    const states = {
+      live: "🟢 LICHESS LIVE",
+      waiting: "⏳ WAITING FOR GAME",
+      finished: "🏁 GAME FINISHED"
+    };
+    title.textContent = states[status];
+  }
+
+  setStatus("waiting");
 
   async function checkLichess() {
     if (checking) return;
@@ -580,9 +593,11 @@ try {
       const gameId = user && user.playing && user.playing.id;
 
       if (!gameId) {
-        console.log("Lichess: o‘yin kutilmoqda");
+        setStatus(currentGameId ? "finished" : "waiting");
         return;
       }
+
+      setStatus("live");
 
       if (gameId === currentGameId) return;
 
