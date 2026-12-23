@@ -571,34 +571,43 @@ try {
     rows.forEach((rank, row) => {
       let col = 0;
 
-      for (const char of rank) {
-        if (/\d/.test(char)) {
-          col += Number(char);
-          continue;
+      function addSquare(piece) {
+        const square = document.createElement("div");
+        square.className = "chess-square " +
+          ((row + col) % 2 === 0 ? "chess-light" : "chess-dark");
+
+        if (piece && pieces[piece]) {
+          const man = document.createElement("span");
+          man.className = piece === piece.toUpperCase()
+            ? "chess-white" : "chess-black";
+          man.textContent = pieces[piece];
+          square.appendChild(man);
         }
 
-        const square = document.createElement("div");
-        square.className = "chess-square " +
-          ((row + col) % 2 === 0 ? "chess-light" : "chess-dark");
-
-        const man = document.createElement("span");
-        man.className = char === char.toUpperCase()
-          ? "chess-white" : "chess-black";
-        man.textContent = pieces[char] || "";
-
-        square.appendChild(man);
         board.appendChild(square);
         col++;
       }
 
-      while (col < 8) {
-        const square = document.createElement("div");
-        square.className = "chess-square " +
-          ((row + col) % 2 === 0 ? "chess-light" : "chess-dark");
-        board.appendChild(square);
-        col++;
+      for (const char of rank) {
+        if (/\d/.test(char)) {
+          for (let i = 0; i < Number(char); i++) {
+            addSquare(null);
+          }
+        } else {
+          addSquare(char);
+        }
+      }
+
+      if (col !== 8) {
+        console.error("FEN qatorida xatolik:", rank);
+        return;
       }
     });
+
+    if (board.children.length !== 64) {
+      console.error("Taxtada 64 ta katak yo‘q:", board.children.length);
+      return;
+    }
 
     if (message) info.textContent = message;
   };
