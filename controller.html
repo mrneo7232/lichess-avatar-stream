@@ -82,6 +82,14 @@ button:active {
   <button onclick="send('donation')">DONATION</button>
 </div>
 
+<h3 style="text-align:center;margin-top:28px">XIRALIK DARAJASI</h3>
+<div class="grid">
+  <button onclick="setFx(0)">O'CHIQ</button>
+  <button onclick="setFx(1)">YENGIL</button>
+  <button onclick="setFx(2)">O'RTA</button>
+  <button onclick="setFx(3)">KUCHLI</button>
+</div>
+
 <div class="note">
   Neo Avatar Remote Controller
 </div>
@@ -123,6 +131,17 @@ try {
   status.textContent = "🔴 Ulanishda xatolik: " + error.message;
   status.style.color = "#ff4444";
 }
+
+window.setFx = async function(mode) {
+  try {
+    await set(ref(db, "rooms/" + ROOM_ID + "/settings/fxMode"), Number(mode));
+    status.textContent = "Xiralik yuborildi: " + ["O'CHIQ", "YENGIL", "O'RTA", "KUCHLI"][mode];
+    status.style.color = "#00e676";
+  } catch (error) {
+    status.textContent = "Xatolik: " + error.message;
+    status.style.color = "#ff4444";
+  }
+};
 
 window.send = async function(state) {
   try {

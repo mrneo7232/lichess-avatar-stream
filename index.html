@@ -191,11 +191,17 @@ let fxMode = 2;
 try { const m = parseInt(localStorage.getItem('avatarFx')); if (m >= 0 && m < FX_MODES.length) fxMode = m; } catch (e) {}
 const fxBtn = document.getElementById('fxBtn');
 function fxLabel() { fxBtn.textContent = 'Xiralik: ' + FX_MODES[fxMode][0]; }
-fxBtn.onclick = () => {
-  fxMode = (fxMode + 1) % FX_MODES.length;
+
+function setFxMode(mode) {
+  mode = Number(mode);
+  if (!Number.isInteger(mode) || mode < 0 || mode >= FX_MODES.length) return;
+  fxMode = mode;
   try { localStorage.setItem('avatarFx', fxMode); } catch (e) {}
   fxLabel();
-};
+}
+window.setFxMode = setFxMode;
+
+fxBtn.onclick = () => setFxMode((fxMode + 1) % FX_MODES.length);
 fxLabel();
 
 let fxLevel = 0, fxToken = 0;
@@ -446,6 +452,16 @@ try {
 
     if (typeof window.trigger === "function") {
       window.trigger(command.state);
+    }
+  });
+
+  const fxRef = ref(db, "rooms/" + ROOM_ID + "/settings/fxMode");
+
+  onValue(fxRef, (snapshot) => {
+    const mode = snapshot.val();
+    if (mode !== null && typeof window.setFxMode === "function") {
+      window.setFxMode(mode);
+      console.log("Xiralik rejimi:", mode);
     }
   });
 
