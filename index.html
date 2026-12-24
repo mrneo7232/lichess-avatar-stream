@@ -530,7 +530,7 @@ const firebaseConfig = {
   measurementId: "G-KK1LZJNKFH"
 };
 
-const ROOM_ID = "6c3ef6ccdc2a83cf9dc9bcf19f91aacd";
+const ROOM_ID = new URLSearchParams(location.hash.slice(1)).get("r") || "none";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
