@@ -81,6 +81,14 @@ body.stream #streamHint{display:block;opacity:0;pointer-events:none}
 #bd div{aspect-ratio:1;background:#f0d9b5 center/100% no-repeat}
 #bd div.d{background-color:#b58863}
 #bd div.l{box-shadow:inset 0 0 0 100px #9bc70069}
+#lichessCard{background:none!important;border:0!important}
+#bw{position:relative}
+#bd i{display:block;width:100%;height:100%;background:center/100% no-repeat;position:relative}
+#ban{position:absolute;left:8%;right:8%;top:40%;padding:18px;border-radius:16px;background:#111827ee;color:#fff;text-align:center;font-size:22px;font-weight:800;opacity:0;pointer-events:none;z-index:5;white-space:pre-line}
+#moveHistory{display:grid;grid-template-columns:1fr 1fr;gap:4px;max-height:none!important;font-size:14px!important}
+#moveHistory div{display:grid;grid-template-columns:32px 1fr 1fr;background:#222b3b;border-radius:6px;padding:2px 6px;text-align:left}
+#moveHistory span{color:#8492a8}
+#moveHistory b.now{color:#c6e04a}
 </style>
 </head>
 <body>
@@ -568,34 +576,53 @@ try {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script>
 (() => {
-  const title = document.getElementById("chessTitle");
-  const box = document.getElementById("moveHistory");
-  const username = "swmelive";
-  let gameId = null, shownId = null, done = true;
+  const $ = id => document.getElementById(id);
+  const me = "swmelive";
+  let gameId = null, done = true, sans = [], shown = 0, flip = false;
+  const ban = document.createElement("div"); ban.id = "ban"; $("bw").appendChild(ban);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  function draw(pgn, moves) {
-    const tag = n => (pgn.match(new RegExp('\\[' + n + ' "([^"]*)"')) || [])[1] || "";
-    const game = new Chess();
-    if (moves) game.load_pgn(moves, { sloppy: true });
-    const last = game.history({ verbose: true }).pop() || {};
-    const flip = tag("Black").toLowerCase() === username;
+  function banner(text) {
+    ban.textContent = text;
+    ban.animate([{ opacity: 0, transform: "scale(.5)" }, { opacity: 1, transform: "scale(1.08)", offset: .12 },
+      { opacity: 1, transform: "scale(1)", offset: .85 }, { opacity: 0, transform: "scale(.95)" }], 3500);
+  }
+
+  const at = sq => { const x = "abcdefgh".indexOf(sq[0]), y = 8 - sq[1]; return flip ? [7 - x, 7 - y] : [x, y]; };
+  function slide(from, to) {
+    const [a, b] = at(from), [c, d] = at(to);
+    const piece = $("bd").children[d * 8 + c].firstElementChild;
+    if (piece) piece.animate([{ transform: "translate(" + (a - c) * 100 + "%," + (b - d) * 100 + "%)", zIndex: 2 },
+      { transform: "none", zIndex: 2 }], { duration: 320, easing: "ease-in-out" });
+  }
+
+  function render(animate) {
+    const g = new Chess();
+    let last = null;
+    for (const san of sans.slice(0, shown)) last = g.move(san, { sloppy: true });
     const cells = [];
-    game.board().forEach((row, r) => row.forEach((p, f) => {
+    g.board().forEach((row, r) => row.forEach((p, f) => {
       const sq = "abcdefgh"[f] + (8 - r);
-      const img = p ? ' style="background-image:url(https://lichess1.org/assets/piece/cburnett/' + p.color + p.type.toUpperCase() + '.svg)"' : "";
-      cells.push('<div class="' + ((r + f) % 2 ? "d " : "") + (sq === last.from || sq === last.to ? "l" : "") + '"' + img + "></div>");
+      const img = p ? '<i style="background-image:url(https://lichess1.org/assets/piece/cburnett/' + p.color + p.type.toUpperCase() + '.svg)"></i>' : "";
+      const lit = last && (sq === last.from || sq === last.to);
+      cells.push('<div class="' + ((r + f) % 2 ? "d " : "") + (lit ? "l" : "") + '">' + img + "</div>");
     }));
     if (flip) cells.reverse();
-    document.getElementById("bd").innerHTML = cells.join("");
+    $("bd").innerHTML = cells.join("");
 
-    const clk = [...pgn.matchAll(/%clk ([\d:]+)/g)].map(m => m[1]);
-    [["White", 0], ["Black", 1]].forEach(([side, i]) => {
-      const el = document.getElementById((side === "Black") === flip ? "bot" : "top");
-      const name = document.createElement("span"), time = document.createElement("span");
-      name.textContent = tag(side) ? tag(side) + " (" + tag(side + "Elo") + ")" : "";
-      time.textContent = clk.filter((_, k) => k % 2 === i).pop() || "";
-      el.replaceChildren(name, time);
-    });
+    if (animate && last) {
+      slide(last.from, last.to);
+      const rank = last.to[1];
+      if (last.flags.includes("k")) slide("h" + rank, "f" + rank);
+      if (last.flags.includes("q")) slide("a" + rank, "d" + rank);
+    }
+
+    const rows = [];
+    for (let i = 0; i < shown; i += 2) {
+      const cell = k => k < shown ? "<b" + (k === shown - 1 ? ' class="now"' : "") + ">" + sans[k] + "</b>" : "<b></b>";
+      rows.push("<div><span>" + (i / 2 + 1) + ".</span>" + cell(i) + cell(i + 1) + "</div>");
+    }
+    $("moveHistory").innerHTML = rows.slice(-6).join("") || "<div>Yurishlar kutilmoqda...</div>";
   }
 
   async function get(url) {
@@ -604,32 +631,58 @@ try {
     return r;
   }
 
+  async function update(isNew) {
+    const pgn = await (await get("https://lichess.org/game/export/" + gameId + "?clocks=true&evals=false&opening=false&literate=false")).text();
+    const tag = n => (pgn.match(new RegExp('\\[' + n + ' "([^"]*)"')) || [])[1] || "";
+    const moves = pgn.replace(/^\[.*$/gm, "").replace(/\{[^}]*\}/g, "").replace(/\d+\.\.\.|[?!]/g, "")
+      .replace(/(1-0|0-1|1\/2-1\/2|\*)\s*$/, "").replace(/\s+/g, " ").trim();
+    const g = new Chess();
+    if (moves) g.load_pgn(moves, { sloppy: true });
+    sans = g.history();
+    flip = tag("Black").toLowerCase() === me;
+
+    const clk = [...pgn.matchAll(/%clk ([\d:]+)/g)].map(m => m[1]);
+    [["White", 0], ["Black", 1]].forEach(([side, i]) => {
+      const name = document.createElement("span"), time = document.createElement("span");
+      name.textContent = tag(side) + " (" + tag(side + "Elo") + ")";
+      time.textContent = clk.filter((_, k) => k % 2 === i).pop() || "";
+      $((side === "Black") === flip ? "bot" : "top").replaceChildren(name, time);
+    });
+
+    if (isNew) {
+      shown = sans.length; render(false);
+      banner("♟ O‘YIN BOSHLANDI\n" + tag("White") + " — " + tag("Black"));
+    }
+    while (shown < sans.length) { shown++; render(true); await sleep(450); }
+    return tag("Result");
+  }
+
   async function tick() {
-    let wait = 5000;
+    let wait = 4000;
     try {
-      const users = await (await get("https://lichess.org/api/users/status?ids=" + username + "&withGameMetas=true")).json();
+      const users = await (await get("https://lichess.org/api/users/status?ids=" + me + "&withGameMetas=true")).json();
       const playing = users[0] && users[0].playing && users[0].playing.id;
-      if (playing && playing !== gameId) { gameId = playing; done = false; box.textContent = "Yurishlar kutilmoqda..."; }
-      title.textContent = playing ? "🟢 LICHESS LIVE" : gameId ? "🏁 GAME FINISHED" : "⏳ WAITING FOR GAME";
+      const isNew = Boolean(playing) && playing !== gameId;
+      if (isNew) { gameId = playing; done = false; }
+      $("chessTitle").textContent = playing ? "🟢 LICHESS LIVE" : gameId ? "🏁 GAME FINISHED" : "⏳ WAITING FOR GAME";
 
       if (gameId && !done) {
-        const pgn = await (await get("https://lichess.org/game/export/" + gameId + "?clocks=true&evals=false&opening=false&literate=false")).text();
-        const moves = pgn.replace(/^\[.*$/gm, "").replace(/\{[^}]*\}/g, "").replace(/\d+\.\.\.|[?!]/g, "").replace(/\s+/g, " ")
-          .replace(/(1-0|0-1|1\/2-1\/2|\*)\s*$/, "").trim();
-        box.textContent = moves || "Birinchi yurish kutilmoqda...";
-        box.scrollTop = box.scrollHeight;
-        draw(pgn, moves);
-        if (!playing) done = true;
+        const result = await update(isNew);
+        if (!playing && result && result !== "*") {
+          done = true;
+          const won = result === (flip ? "0-1" : "1-0");
+          banner(result === "1/2-1/2" ? "🤝 DURANG" : won ? "🏆 G‘ALABA!" : "🏁 MAG‘LUBIYAT");
+        }
       }
     } catch (e) {
       console.error("Lichess:", e);
-      box.textContent = "Lichess xato: " + e.message;
+      $("moveHistory").textContent = "Lichess xato: " + e.message;
       if (e.status === 429) wait = 60000;
     }
     setTimeout(tick, wait);
   }
 
-  draw("", "");
+  render(false);
   tick();
 })();
 </script>
