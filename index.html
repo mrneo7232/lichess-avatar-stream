@@ -666,7 +666,7 @@ try {
     let wait = 1200;
     try {
       const data = await (await get("https://lichess.org/api/account/playing", { Authorization: "Bearer " + token })).json();
-      const g = data.nowPlaying.find(x => x.speed !== "correspondence");
+      const g = data.nowPlaying.find(x => x.gameId === cur) || data.nowPlaying.find(x => x.speed !== "correspondence");
       if (g) {
         const board = g.fen.split(" ")[0];
         if (g.gameId !== cur) {
@@ -674,7 +674,7 @@ try {
           follow(board);
           fen = board; render(g.lastMove);
           bar("top", g.opponent.username, g.opponent.rating, null);
-          banner("♟ O‘YIN BOSHLANDI\nswmelive — " + g.opponent.username);
+          if (localStorage.getItem("seen") !== cur) { localStorage.setItem("seen", cur); banner("♟ O‘YIN BOSHLANDI\nswmelive — " + g.opponent.username); }
         } else if (board !== fen) {
           follow(board);
           fen = board; render(g.lastMove);
