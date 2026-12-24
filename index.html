@@ -628,6 +628,7 @@ try {
     if (streamController) streamController.abort();
 
     streamController = new AbortController();
+    const uciMoves = [];
 
     try {
       const response = await fetch(
@@ -658,8 +659,10 @@ try {
           try {
             const event = JSON.parse(line);
             const state = event.state || event;
-            if (typeof state.moves === "string") {
-              showMoves(state.moves);
+
+            if (typeof state.lm === "string") {
+              uciMoves.push(state.lm);
+              showMoves(uciMoves.join(" "));
             }
           } catch (error) {
             console.warn("Lichess stream event:", error);
