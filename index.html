@@ -74,6 +74,13 @@ body.stream #streamHint{display:block;opacity:0;pointer-events:none}
   padding:4px 8px;background:#171d29;color:#dce5f2;
   font-size:11px;line-height:1.5;text-align:center;
 }
+#lichessCard{container-type:size}
+#bw{width:min(100cqw,100cqh - 56px)}
+.pl{display:flex;justify-content:space-between;height:28px;line-height:28px;padding:0 8px;font-size:13px}
+#bd{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1}
+#bd div{aspect-ratio:1;background:#f0d9b5 center/100% no-repeat}
+#bd div.d{background-color:#b58863}
+#bd div.l{box-shadow:inset 0 0 0 100px #9bc70069}
 </style>
 </head>
 <body>
@@ -83,13 +90,7 @@ body.stream #streamHint{display:block;opacity:0;pointer-events:none}
     <div id="chessTitle">♟ LICHESS LIVE</div>
     <div id="chessFrameWrap">
       <div id="lichessCard" style="padding:0;overflow:hidden">
-        <iframe
-          id="lichessGameFrame"
-          src="https://lichess.org/embed/game/CvwygNT1/white"
-          style="width:100%;height:100%;border:0"
-          allowtransparency="true"
-          loading="eager">
-        </iframe>
+        <div id="bw"><div class="pl" id="top"></div><div id="bd"></div><div class="pl" id="bot"></div></div>
       </div>
     </div>
     <div id="moveHistory">Yurishlar kutilmoqda...</div>
@@ -564,13 +565,38 @@ try {
 }
                        </script>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script>
 (() => {
-  const frame = document.getElementById("lichessGameFrame");
   const title = document.getElementById("chessTitle");
   const box = document.getElementById("moveHistory");
   const username = "swmelive";
   let gameId = null, shownId = null, done = true;
+
+  function draw(pgn, moves) {
+    const tag = n => (pgn.match(new RegExp('\\[' + n + ' "([^"]*)"')) || [])[1] || "";
+    const game = new Chess();
+    if (moves) game.load_pgn(moves, { sloppy: true });
+    const last = game.history({ verbose: true }).pop() || {};
+    const flip = tag("Black").toLowerCase() === username;
+    const cells = [];
+    game.board().forEach((row, r) => row.forEach((p, f) => {
+      const sq = "abcdefgh"[f] + (8 - r);
+      const img = p ? ' style="background-image:url(https://lichess1.org/assets/piece/cburnett/' + p.color + p.type.toUpperCase() + '.svg)"' : "";
+      cells.push('<div class="' + ((r + f) % 2 ? "d " : "") + (sq === last.from || sq === last.to ? "l" : "") + '"' + img + "></div>");
+    }));
+    if (flip) cells.reverse();
+    document.getElementById("bd").innerHTML = cells.join("");
+
+    const clk = [...pgn.matchAll(/%clk ([\d:]+)/g)].map(m => m[1]);
+    [["White", 0], ["Black", 1]].forEach(([side, i]) => {
+      const el = document.getElementById((side === "Black") === flip ? "bot" : "top");
+      const name = document.createElement("span"), time = document.createElement("span");
+      name.textContent = tag(side) ? tag(side) + " (" + tag(side + "Elo") + ")" : "";
+      time.textContent = clk.filter((_, k) => k % 2 === i).pop() || "";
+      el.replaceChildren(name, time);
+    });
+  }
 
   async function get(url) {
     const r = await fetch(url, { cache: "no-store" });
@@ -587,18 +613,12 @@ try {
       title.textContent = playing ? "🟢 LICHESS LIVE" : gameId ? "🏁 GAME FINISHED" : "⏳ WAITING FOR GAME";
 
       if (gameId && !done) {
-        const pgn = await (await get("https://lichess.org/game/export/" + gameId + "?clocks=false&evals=false&opening=false&literate=false")).text();
-        const moves = pgn.replace(/^\[.*$/gm, "").replace(/\{[^}]*\}/g, "")
+        const pgn = await (await get("https://lichess.org/game/export/" + gameId + "?clocks=true&evals=false&opening=false&literate=false")).text();
+        const moves = pgn.replace(/^\[.*$/gm, "").replace(/\{[^}]*\}/g, "").replace(/\d+\.\.\.|[?!]/g, "").replace(/\s+/g, " ")
           .replace(/(1-0|0-1|1\/2-1\/2|\*)\s*$/, "").trim();
         box.textContent = moves || "Birinchi yurish kutilmoqda...";
         box.scrollTop = box.scrollHeight;
-        const ply = moves.split(/\s+/).filter(t => t && !/^\d+\./.test(t)).length;
-        if (shownId !== gameId + ":" + ply) {
-          shownId = gameId + ":" + ply;
-          const black = (pgn.match(/\[Black "([^"]+)"\]/) || [])[1] || "";
-          const color = black.toLowerCase() === username ? "black" : "white";
-          frame.src = "https://lichess.org/embed/game/" + gameId + "/" + color + "?p=" + ply + "#" + ply;
-        }
+        draw(pgn, moves);
         if (!playing) done = true;
       }
     } catch (e) {
@@ -609,6 +629,7 @@ try {
     setTimeout(tick, wait);
   }
 
+  draw("", "");
   tick();
 })();
 </script>
