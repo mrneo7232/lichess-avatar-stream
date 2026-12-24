@@ -588,15 +588,17 @@ try {
 
       if (gameId && !done) {
         const pgn = await (await get("https://lichess.org/game/export/" + gameId + "?clocks=false&evals=false&opening=false&literate=false")).text();
-        if (shownId !== gameId) {
-          const black = (pgn.match(/\[Black "([^"]+)"\]/) || [])[1] || "";
-          frame.src = "https://lichess.org/embed/game/" + gameId + "/" + (black.toLowerCase() === username ? "black" : "white");
-          shownId = gameId;
-        }
         const moves = pgn.replace(/^\[.*$/gm, "").replace(/\{[^}]*\}/g, "")
           .replace(/(1-0|0-1|1\/2-1\/2|\*)\s*$/, "").trim();
         box.textContent = moves || "Birinchi yurish kutilmoqda...";
         box.scrollTop = box.scrollHeight;
+        const ply = moves.split(/\s+/).filter(t => t && !/^\d+\./.test(t)).length;
+        if (shownId !== gameId + ":" + ply) {
+          shownId = gameId + ":" + ply;
+          const black = (pgn.match(/\[Black "([^"]+)"\]/) || [])[1] || "";
+          const color = black.toLowerCase() === username ? "black" : "white";
+          frame.src = "https://lichess.org/embed/game/" + gameId + "/" + color + "?p=" + ply + "#" + ply;
+        }
         if (!playing) done = true;
       }
     } catch (e) {
