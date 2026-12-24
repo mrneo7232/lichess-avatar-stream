@@ -674,12 +674,10 @@ try {
           follow(board);
           fen = board; render(g.lastMove);
           bar("top", g.opponent.username, g.opponent.rating, null);
-          if (localStorage.getItem("seen") !== cur) { localStorage.setItem("seen", cur); banner("♟ O‘YIN BOSHLANDI\nswmelive — " + g.opponent.username); }
         } else if (board !== fen) {
           follow(board);
           fen = board; render(g.lastMove);
           bar("top", g.opponent.username, g.opponent.rating, null);
-          banner("♟ O‘YIN BOSHLANDI\nswmelive — " + g.opponent.username);
         } else if (board !== fen) {
           follow(board);
           fen = board; render(g.lastMove);
