@@ -496,7 +496,8 @@ async function loadHostedClips() {
   for (const r of await dbAll()) addBlob(r.name, r.blob, false);
   refreshUI();
   if (clips.idle.length) play(byId.idle);
-  setStreamMode(false);
+  const urlParams = new URLSearchParams(window.location.search);
+  setStreamMode(urlParams.get("stream") === "1");
 })();
 </script>
   <script type="module">
